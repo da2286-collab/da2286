@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>地球四季_月球_黃道面模擬</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050510; color: white; font-family: 'Noto Sans TC', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        .label {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 12px;
+            text-shadow: 0 0 2px black;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 2px 6px;
+            border-radius: 4px;
+            pointer-events: none;
+            white-space: nowrap;
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+        
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: #1a1a1a; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 2px; }
+
+        #info-panel {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        /* Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #3b82f6;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #1e1e1e;
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <!-- Minimal HUD -->
+    <div class="absolute top-4 left-4 z-10 flex flex-col gap-2 pointer-events-none">
+        <button id="toggle-info" class="pointer-events-auto bg-blue-600/90 backdrop-blur hover:bg-blue-500 text-white p-2 rounded-full shadow-lg transition active:scale-95 w-10 h-10 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        </button>
+        
+        <div class="bg-black/40 backdrop-blur px-3 py-1 rounded-lg border border-white/10 mt-1">
+            <span class="text-xs text-gray-400 block">當前季節</span>
+            <span id="hud-season" class="text-lg font-bold text-yellow-400 tracking-wide">...</span>
+        </div>
+    </div>
+
+    <!-- Sidebar Info Panel -->
+    <div id="info-panel" class="fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-gray-900/95 backdrop-blur-md shadow-2xl z-20 transform -translate-x-full border-r border-white/10 flex flex-col">
+        <div class="p-4 border-b border-white/10 flex justify-between items-center bg-gray-800/50">
+            <h2 class="font-bold text-lg text-blue-400 flex items-center gap-2">
+                🌍 四季與生活
+            </h2>
+            <button id="close-panel" class="text-gray-400 hover:text-white p-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto flex-1 text-sm leading-relaxed space-y-4">
+            <p class="text-gray-300">
+                觀察小人隨著地球旋轉，體驗不同季節的<strong class="text-white">晝夜長短</strong>變化。
+            </p>
+
+            <div class="bg-black/30 p-3 rounded-lg border border-white/5 space-y-2">
+                <h3 class="font-bold text-yellow-400 mb-1">圖例說明</h3>
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-fuchsia-500 border border-white"></span>
+                    <span class="text-xs text-gray-300">觀察者 (北緯 45°)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-8 h-0.5 bg-red-600"></span>
+                    <span class="text-xs text-gray-300">赤道 (Equator)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-8 h-0.5 bg-red-400/50"></span>
+                    <span class="text-xs text-gray-300">地軸 (傾斜 23.5°)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-gray-400 border border-gray-600"></span>
+                    <span class="text-xs text-gray-300">月球 (可開關)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-8 h-0.5 border border-blue-400 border-dashed"></span>
+                    <span class="text-xs text-gray-300">黃道面 (可開關)</span>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <h3 class="font-bold text-white">當前狀態</h3>
+                <p id="panel-desc" class="text-gray-400 text-xs bg-gray-800/50 p-3 rounded">
+                    暫停動畫以查看詳細資訊...
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-10 hidden backdrop-blur-sm transition-opacity opacity-0"></div>
+    <div id="labels-container"></div>
+
+    <!-- Bottom Controls -->
+    <div id="controls" class="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-gray-900/90 backdrop-blur px-4 py-3 rounded-full border border-white/20 flex items-center gap-3 shadow-2xl z-30 w-[95%] max-w-md justify-between pointer-events-auto">
+        
+        <!-- Pause Button -->
+        <button id="btn-pause" class="flex-shrink-0 flex items-center justify-center w-10 h-10 bg-blue-600 rounded-full hover:bg-blue-500 active:scale-95 transition text-white shadow-lg border border-white/10 touch-manipulation">
+            <svg id="icon-play" class="hidden w-5 h-5 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="icon-pause" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+
+        <!-- Moon Toggle Button -->
+        <button id="btn-moon" class="flex-shrink-0 flex items-center justify-center w-10 h-10 bg-gray-700 rounded-full hover:bg-gray-600 active:scale-95 transition text-gray-300 shadow-lg border border-white/10 touch-manipulation">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+
+        <!-- NEW: Ecliptic Plane Toggle Button -->
+        <button id="btn-ecliptic" class="flex-shrink-0 flex items-center justify-center w-10 h-10 bg-blue-500/80 text-white rounded-full hover:bg-blue-400 active:scale-95 transition shadow-lg border border-white/10 touch-manipulation">
+            <!-- Grid/Globe Icon -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path></svg>
+        </button>
+
+        <!-- Speed Slider -->
+        <div class="flex flex-col items-center flex-1 ml-2">
+            <div class="flex justify-between w-full mb-1">
+                <span class="text-[10px] text-gray-400 uppercase tracking-wider font-bold">公轉速度</span>
+            </div>
+            <div class="h-6 flex items-center w-full">
+                <input type="range" id="speed-slider" min="0" max="20" value="5" step="1" class="w-full touch-manipulation">
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- UI Logic ---
+        const toggleBtn = document.getElementById('toggle-info');
+        const closeBtn = document.getElementById('close-panel');
+        const infoPanel = document.getElementById('info-panel');
+        const overlay = document.getElementById('sidebar-overlay');
+        
+        // Controls
+        const playBtn = document.getElementById('btn-pause');
+        const moonBtn = document.getElementById('btn-moon');
+        const eclipticBtn = document.getElementById('btn-ecliptic');
+        const iconPlay = document.getElementById('icon-play');
+        const iconPause = document.getElementById('icon-pause');
+        const speedSlider = document.getElementById('speed-slider');
+
+        function toggleSidebar(show) {
+            if (show) {
+                infoPanel.classList.remove('-translate-x-full');
+                overlay.classList.remove('hidden');
+                setTimeout(() => overlay.classList.remove('opacity-0'), 10);
+            } else {
+                infoPanel.classList.add('-translate-x-full');
+                overlay.classList.add('opacity-0');
+                setTimeout(() => overlay.classList.add('hidden'), 300);
+            }
+        }
+
+        toggleBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSidebar(true); });
+        closeBtn.addEventListener('click', () => toggleSidebar(false));
+        overlay.addEventListener('click', () => toggleSidebar(false));
+
+        // --- 3D Scene Config ---
+        const CONFIG = {
+            tiltAngle: 23.5 * (Math.PI / 180),
+            orbitRadius: 30,
+            earthSize: 3,
+            moonSize: 0.8,
+            moonOrbitRadius: 6,
+            sunSize: 6,
+            rotationSpeed: 0.05
+        };
+
+        let isPaused = false;
+        let isMoonVisible = false; 
+        let isEclipticVisible = true; // Default visible
+        let orbitSpeed = (parseFloat(speedSlider.value) / 1000) * 2;
+        let orbitProgress = 0;
+        let moonOrbitProgress = 0;
+        
+        const clock = new THREE.Clock();
+
+        // --- Control Events ---
+        
+        // Pause
+        playBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isPaused = !isPaused;
+            if(isPaused) {
+                iconPlay.classList.remove('hidden');
+                iconPause.classList.add('hidden');
+                playBtn.classList.add('bg-green-600');
+                playBtn.classList.remove('bg-blue-600');
+            } else {
+                iconPlay.classList.add('hidden');
+                iconPause.classList.remove('hidden');
+                playBtn.classList.add('bg-blue-600');
+                playBtn.classList.remove('bg-green-600');
+            }
+        });
+
+        // Moon Toggle
+        moonBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isMoonVisible = !isMoonVisible;
+            moonSystemGroup.visible = isMoonVisible;
+            
+            if (isMoonVisible) {
+                moonBtn.classList.add('bg-yellow-500', 'text-white');
+                moonBtn.classList.remove('bg-gray-700', 'text-gray-300');
+            } else {
+                moonBtn.classList.remove('bg-yellow-500', 'text-white');
+                moonBtn.classList.add('bg-gray-700', 'text-gray-300');
+            }
+        });
+
+        // NEW: Ecliptic Toggle
+        eclipticBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isEclipticVisible = !isEclipticVisible;
+            eclipticGroup.visible = isEclipticVisible;
+
+            if (isEclipticVisible) {
+                eclipticBtn.classList.add('bg-blue-500/80', 'text-white');
+                eclipticBtn.classList.remove('bg-gray-700', 'text-gray-300');
+            } else {
+                eclipticBtn.classList.remove('bg-blue-500/80', 'text-white');
+                eclipticBtn.classList.add('bg-gray-700', 'text-gray-300');
+            }
+        });
+
+        const updateSpeed = (e) => {
+            e.stopPropagation();
+            orbitSpeed = (parseFloat(e.target.value) / 1000) * 2;
+        };
+        speedSlider.addEventListener('input', updateSpeed);
+        speedSlider.addEventListener('change', updateSpeed);
+        speedSlider.addEventListener('pointerdown', (e) => e.stopPropagation());
+        speedSlider.addEventListener('mousedown', (e) => e.stopPropagation());
+        speedSlider.addEventListener('touchstart', (e) => e.stopPropagation());
+
+        // --- Scene Setup ---
+        const scene = new THREE.Scene();
+        
+        const starGeometry = new THREE.BufferGeometry();
+        const starCount = 800; 
+        const starPos = new Float32Array(starCount * 3);
+        for(let i=0; i<starCount*3; i++) starPos[i] = (Math.random() - 0.5) * 400;
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({color: 0xaaaaaa, size: 0.3}));
+        scene.add(stars);
+
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 50, 70); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enablePan = false;
+
+        // --- Objects ---
+        const sunLight = new THREE.PointLight(0xffffff, 2.5, 300, 0);
+        scene.add(sunLight);
+        scene.add(new THREE.AmbientLight(0x404040));
+
+        // Sun
+        const sun = new THREE.Mesh(new THREE.SphereGeometry(CONFIG.sunSize, 32, 32), new THREE.MeshBasicMaterial({ color: 0xffdd00 }));
+        const spriteMat = new THREE.SpriteMaterial({ 
+            map: createGlowTexture(), color: 0xffaa00, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending
+        });
+        const sunGlow = new THREE.Sprite(spriteMat);
+        sunGlow.scale.set(18, 18, 1);
+        sun.add(sunGlow);
+        scene.add(sun);
+
+        // --- Ecliptic Plane Group (NEW) ---
+        const eclipticGroup = new THREE.Group();
+        scene.add(eclipticGroup);
+
+        // 1. Orbit Path (Line)
+        const orbitCurve = new THREE.EllipseCurve(0, 0, CONFIG.orbitRadius, CONFIG.orbitRadius, 0, 2 * Math.PI, false, 0);
+        const orbitLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(orbitCurve.getPoints(64)),
+            new THREE.LineBasicMaterial({ color: 0x4444ff, transparent: true, opacity: 0.3 })
+        );
+        orbitLine.rotation.x = Math.PI / 2;
+        eclipticGroup.add(orbitLine);
+
+        // 2. Ecliptic Grid (Helper to visualize the plane)
+        const polarGrid = new THREE.PolarGridHelper(CONFIG.orbitRadius * 1.2, 8, 4, 64, 0x333333, 0x222222);
+        eclipticGroup.add(polarGrid);
+
+        // 3. Faint Plane (Transparent Fill)
+        const planeGeo = new THREE.RingGeometry(CONFIG.sunSize + 1, CONFIG.orbitRadius * 1.2, 64);
+        const planeMat = new THREE.MeshBasicMaterial({ color: 0x4444ff, transparent: true, opacity: 0.05, side: THREE.DoubleSide });
+        const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+        planeMesh.rotation.x = Math.PI / 2;
+        eclipticGroup.add(planeMesh);
+
+
+        // Earth System
+        const earthOrbitGroup = new THREE.Group();
+        scene.add(earthOrbitGroup);
+
+        const earthTiltGroup = new THREE.Group();
+        earthTiltGroup.rotation.z = CONFIG.tiltAngle; 
+        earthOrbitGroup.add(earthTiltGroup);
+
+        const earth = new THREE.Mesh(
+            new THREE.SphereGeometry(CONFIG.earthSize, 32, 32),
+            new THREE.MeshPhongMaterial({ map: createEarthTexture(), specular: 0x111111, shininess: 10 })
+        );
+        earthTiltGroup.add(earth);
+
+        // Moon System
+        const moonSystemGroup = new THREE.Group();
+        moonSystemGroup.visible = isMoonVisible; 
+        earthOrbitGroup.add(moonSystemGroup);
+
+        const moonOrbitCurve = new THREE.EllipseCurve(0, 0, CONFIG.moonOrbitRadius, CONFIG.moonOrbitRadius, 0, 2*Math.PI, false, 0);
+        const moonOrbitLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(moonOrbitCurve.getPoints(50)),
+            new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.4 })
+        );
+        moonOrbitLine.rotation.x = Math.PI / 2;
+        moonSystemGroup.add(moonOrbitLine);
+
+        const moon = new THREE.Mesh(
+            new THREE.SphereGeometry(CONFIG.moonSize, 16, 16),
+            new THREE.MeshPhongMaterial({ color: 0xdddddd })
+        );
+        moonSystemGroup.add(moon);
+
+        // Observer
+        const personGroup = new THREE.Group();
+        const bodyGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.6, 8);
+        const personMat = new THREE.MeshBasicMaterial({ color: 0xd946ef }); 
+        const body = new THREE.Mesh(bodyGeo, personMat);
+        body.position.y = 0.3; 
+        const headGeo = new THREE.SphereGeometry(0.15, 8, 8);
+        const head = new THREE.Mesh(headGeo, personMat);
+        head.position.y = 0.7;
+        personGroup.add(body);
+        personGroup.add(head);
+
+        const lat = 45 * (Math.PI / 180);
+        const r = CONFIG.earthSize;
+        const y = r * Math.sin(lat);
+        const z = r * Math.cos(lat);
+        personGroup.position.set(0, y, z);
+        const normal = new THREE.Vector3(0, y, z).normalize();
+        const up = new THREE.Vector3(0, 1, 0);
+        personGroup.quaternion.setFromUnitVectors(up, normal);
+        earth.add(personGroup);
+
+        const axisLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, -CONFIG.earthSize * 2, 0), new THREE.Vector3(0, CONFIG.earthSize * 2, 0)
+            ]),
+            new THREE.LineBasicMaterial({ color: 0xff4444, opacity: 0.7, transparent: true })
+        );
+        earthTiltGroup.add(axisLine);
+
+        // --- Labels ---
+        const labels = [];
+        const labelsContainer = document.getElementById('labels-container');
+
+        function createLabel(text, position, isMajor) {
+            const div = document.createElement('div');
+            div.className = isMajor ? 'label season-marker' : 'label';
+            div.textContent = text;
+            labelsContainer.appendChild(div);
+            return { element: div, position: position };
+        }
+
+        const seasonData = [
+            { name: "夏至", full: "夏至 (Summer)", angle: 0, desc: "北半球傾向太陽。小人白晝最長，正午太陽高度最高。" }, 
+            { name: "秋分", full: "秋分 (Autumn)", angle: Math.PI * 0.5, desc: "全球晝夜平分。小人享有一半白天一半黑夜。" },
+            { name: "冬至", full: "冬至 (Winter)", angle: Math.PI, desc: "北半球背離太陽。小人白晝最短，長夜漫漫。" },
+            { name: "春分", full: "春分 (Spring)", angle: Math.PI * 1.5, desc: "全球晝夜平分。萬物復甦。" }
+        ];
+
+        seasonData.forEach(s => {
+            const x = Math.cos(s.angle) * CONFIG.orbitRadius;
+            const z = Math.sin(s.angle) * CONFIG.orbitRadius;
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.3), new THREE.MeshBasicMaterial({color: 0x666666}));
+            mesh.position.set(x, 0, z);
+            // Add markers to Ecliptic Group so they hide with the plane
+            eclipticGroup.add(mesh); 
+            
+            // Labels are HTML elements, need to manage visibility manually in render loop
+            labels.push({
+                element: createLabel(s.name, new THREE.Vector3(x, 2.5, z), true).element,
+                position: new THREE.Vector3(x, 2.5, z),
+                type: 'season'
+            });
+        });
+
+        const earthLabel = createLabel("地球", new THREE.Vector3(), false);
+        labels.push({ element: earthLabel.element, position: new THREE.Vector3(), type: 'earth' });
+
+        // --- Helpers ---
+        function createEarthTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256; 
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#1e3a8a'; ctx.fillRect(0,0,256,256);
+            ctx.fillStyle = '#10b981';
+            for(let i=0; i<25; i++) {
+                ctx.beginPath();
+                ctx.arc(Math.random()*256, Math.random()*256, Math.random()*40+10, 0, Math.PI*2);
+                ctx.fill();
+            }
+            ctx.strokeStyle = '#ff0000'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, 128); ctx.lineTo(256, 128); ctx.stroke();
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createGlowTexture() {
+            const c = document.createElement('canvas');
+            c.width = 32; c.height = 32;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(16,16,0,16,16,16);
+            g.addColorStop(0, 'rgba(255,180,0,1)');
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g; ctx.fillRect(0,0,32,32);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // --- Logic ---
+        let lastSeasonName = ""; 
+
+        function updateSeasonInfo(angle) {
+            let a = angle % (Math.PI * 2);
+            if(a < 0) a += Math.PI * 2;
+            let minDist = Infinity;
+            let currentS = seasonData[0];
+            
+            seasonData.forEach(s => {
+                let diff = Math.abs(a - s.angle);
+                if (diff > Math.PI) diff = 2 * Math.PI - diff;
+                if(diff < minDist) { minDist = diff; currentS = s; }
+            });
+
+            if (currentS.name !== lastSeasonName) {
+                document.getElementById('hud-season').textContent = currentS.full.split(' ')[0];
+                document.getElementById('panel-desc').innerHTML = `<span class="text-yellow-400 font-bold text-base block mb-1">${currentS.full}</span>${currentS.desc}`;
+                lastSeasonName = currentS.name;
+            }
+        }
+
+        function updateLabels() {
+            labels.forEach(l => {
+                // If label is a season marker and ecliptic is hidden, hide label
+                if (l.type === 'season' && !isEclipticVisible) {
+                    l.element.style.display = 'none';
+                    return;
+                }
+
+                let pos;
+                if (l.type === 'earth') {
+                    // Earth moves, dynamic position
+                    pos = earthOrbitGroup.position.clone().add(new THREE.Vector3(0, 3.5, 0));
+                } else {
+                    // Season markers are static
+                    pos = l.position.clone();
+                }
+
+                pos.project(camera);
+                const width = window.innerWidth;
+                const height = window.innerHeight;
+                const x = (pos.x * .5 + .5) * width;
+                const y = (-(pos.y * .5) + .5) * height;
+
+                if(pos.z < 1 && x > 0 && x < width && y > 0 && y < height) {
+                    l.element.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+                    l.element.style.display = 'block';
+                } else {
+                    l.element.style.display = 'none';
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const delta = clock.getDelta(); 
+            const safeDelta = Math.min(delta, 0.1);
+
+            if(!isPaused) {
+                const speedMultiplier = safeDelta * 60;
+                
+                orbitProgress += orbitSpeed * speedMultiplier;
+                const ex = Math.cos(orbitProgress) * CONFIG.orbitRadius;
+                const ez = Math.sin(orbitProgress) * CONFIG.orbitRadius;
+                earthOrbitGroup.position.set(ex, 0, ez);
+                
+                earth.rotation.y += CONFIG.rotationSpeed * speedMultiplier;
+
+                if (isMoonVisible) {
+                    moonOrbitProgress += (orbitSpeed * 12) * speedMultiplier;
+                    const mx = Math.cos(moonOrbitProgress) * CONFIG.moonOrbitRadius;
+                    const mz = Math.sin(moonOrbitProgress) * CONFIG.moonOrbitRadius;
+                    moon.position.set(mx, 0, mz);
+                }
+                
+                updateSeasonInfo(orbitProgress);
+            }
+            
+            controls.update();
+            updateLabels();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
